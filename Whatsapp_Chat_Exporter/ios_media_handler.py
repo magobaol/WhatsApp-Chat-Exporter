@@ -102,21 +102,12 @@ class BackupExtractor:
         )
         logging.info(f"iOS backup is opened successfully")
         logging.info("Decrypting WhatsApp database...", extra={"clear": True})
+        # MESSAGE is essential: abort if missing
         try:
             self.backup.extract_file(
                 relative_path=RelativePath.WHATSAPP_MESSAGES,
                 domain_like=self.identifiers.DOMAIN,
                 output_filename=self.identifiers.MESSAGE,
-            )
-            self.backup.extract_file(
-                relative_path=RelativePath.WHATSAPP_CONTACTS,
-                domain_like=self.identifiers.DOMAIN,
-                output_filename=self.identifiers.CONTACT,
-            )
-            self.backup.extract_file(
-                relative_path=RelativePath.WHATSAPP_CALLS,
-                domain_like=self.identifiers.DOMAIN,
-                output_filename=self.identifiers.CALL,
             )
         except ValueError:
             logging.error("Failed to decrypt backup: incorrect password?")
@@ -128,8 +119,21 @@ class BackupExtractor:
                 "See https://wts.knugi.dev/docs.html?dest=iose2e"
             )
             exit(6)
-        else:
-            logging.info(f"WhatsApp database decrypted successfully")
+        # CONTACT and CALL are optional: warn and continue if missing
+        # (mirrors the tolerant behaviour of the unencrypted backup path)
+        for rel_path, out_name, label in (
+            (RelativePath.WHATSAPP_CONTACTS, self.identifiers.CONTACT, "Contact"),
+            (RelativePath.WHATSAPP_CALLS, self.identifiers.CALL, "Call"),
+        ):
+            try:
+                self.backup.extract_file(
+                    relative_path=rel_path,
+                    domain_like=self.identifiers.DOMAIN,
+                    output_filename=out_name,
+                )
+            except FileNotFoundError:
+                logging.warning(f"{label} database not found. Skipping...")
+        logging.info(f"WhatsApp database decrypted successfully")
 
     def _extract_decrypted_files(self):
         """Extract all WhatsApp files after decryption"""
